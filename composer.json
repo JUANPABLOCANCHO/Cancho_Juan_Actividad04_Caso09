@@ -1,0 +1,1 @@
+{"name":"cancho/estacionamiento-caso09","description":"Actividad 04 - Taller de Programacion Web","type":"project","require":{"php":">=8.1","ext-pdo":"*","ext-pdo_mysql":"*","ext-mysqli":"*"}}
