@@ -1,0 +1,7 @@
+-- Seleccionar la base de datos antes de importar.
+INSERT INTO estacionamiento VALUES (1,'CENTRO','Centro'),(2,'TERMINAL','Terminal');
+INSERT INTO cuenta VALUES (1,'operador_centro','Operador Centro','$2y$12$/IxzTW.b0zrOBQ5yqf3MyuP3GmZe91.J6zuNliXGwinbTFTGsAHXO'),(2,'operador_terminal','Operador Terminal','$2y$12$/IxzTW.b0zrOBQ5yqf3MyuP3GmZe91.J6zuNliXGwinbTFTGsAHXO'),(3,'supervisor_centro','Supervisor Centro','$2y$12$/IxzTW.b0zrOBQ5yqf3MyuP3GmZe91.J6zuNliXGwinbTFTGsAHXO'),(4,'auditoria_centro','Auditoría Centro','$2y$12$/IxzTW.b0zrOBQ5yqf3MyuP3GmZe91.J6zuNliXGwinbTFTGsAHXO'),(5,'supervisor_terminal','Supervisor Terminal','$2y$12$/IxzTW.b0zrOBQ5yqf3MyuP3GmZe91.J6zuNliXGwinbTFTGsAHXO'),(6,'auditoria_terminal','Auditoría Terminal','$2y$12$/IxzTW.b0zrOBQ5yqf3MyuP3GmZe91.J6zuNliXGwinbTFTGsAHXO');
+INSERT INTO ambito VALUES (1,1,'operador'),(2,2,'operador'),(3,1,'supervisor'),(4,1,'auditoria'),(5,2,'supervisor'),(6,2,'auditoria');
+INSERT INTO tarifa_version(id,local_id,vigente_desde,gracia_min,bloque_min,precio_centimos) VALUES (1,1,'2026-12-10 00:00:00',10,30,200),(2,2,'2026-12-10 00:00:00',10,30,200),(3,1,'2026-12-11 00:00:00',10,30,300),(4,2,'2026-12-11 00:00:00',10,30,300);
+INSERT INTO ticket_estadia(id,codigo,local_id,tarifa_id,entrada,gracia_min,bloque_min,tarifa_centimos) VALUES (1,'E-01',1,1,'2026-12-10 23:55:00',10,30,200),(2,'E-02',2,2,'2026-12-10 23:55:00',10,30,200);
+-- Los tickets de partida son fixtures anteriores a la prueba, sin historial inicial.

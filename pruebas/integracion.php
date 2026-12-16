@@ -1,0 +1,25 @@
+<?php
+// SOLO CLI. Crea una base aislada nueva; no modifica la base del navegador.
+require __DIR__.'/../src/bootstrap.php';
+if(PHP_SAPI!=='cli')exit(1);
+$c=config();$c['database']='estacionamiento_caso09_pruebas';
+$server=new PDO('mysql:host='.$c['host'].';port='.$c['port'].';charset=utf8mb4',$c['user'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+// Requiere que no exista la base de pruebas: nunca elimina bases existentes.
+$server->exec('CREATE DATABASE estacionamiento_caso09_pruebas CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+$db=conectar($c);$r=new RepositorioPDO($db);$s=new ServicioCaso($r);
+function ejecutarSql(PDO $db,string $texto):void {foreach(explode(';',$texto) as $q){$q=trim(preg_replace('/^\s*--.*$/m','',$q));if($q!=='')$db->exec($q);}}
+$schema=file_get_contents(__DIR__.'/../sql/01-esquema.sql');$schema=preg_replace('/^(CREATE DATABASE|USE ).*$/m','',$schema);ejecutarSql($db,$schema);
+$seed=file_get_contents(__DIR__.'/../sql/02-datos.sql');ejecutarSql($db,$seed);
+$proc=file_get_contents(__DIR__.'/../sql/03-resumen.sql');$proc=substr($proc,strpos($proc,'CREATE PROCEDURE'));$proc=substr($proc,0,strpos($proc,'$$'));$db->exec($proc);
+function f(string $s):DateTimeImmutable{return Reglas::fecha('2026-12-'.$s);}
+function ok(bool $b,string $m):void{if(!$b)throw new RuntimeException($m);echo 'OK '.$m.PHP_EOL;}
+function snapshot(RepositorioPDO $r,int $id=1):array{return [$r->buscar($id),$r->filas('SELECT * FROM cargo_estadia WHERE ticket_id=? ORDER BY id',[$id]),$r->filas('SELECT * FROM movimiento WHERE ticket_id=? ORDER BY id',[$id])];}
+function resetear(RepositorioPDO $r):void{$r->db->beginTransaction();try{foreach(['movimiento','cargo_estadia'] as $t)$r->db->exec("DELETE FROM $t");$r->db->exec('DELETE FROM ticket_estadia WHERE id NOT IN (1,2)');$r->db->exec("UPDATE ticket_estadia SET estado='Abierto',salida=NULL,cargo_centimos=NULL WHERE id IN (1,2)");$r->db->commit();}catch(Throwable $e){$r->db->rollBack();throw $e;}}
+foreach(['P01'=>['11 00:05:00',0],'P02'=>['11 00:06:00',200]] as $p=>[$hora,$esperado]){resetear($r);$v=$s->liquidar(1,1,f($hora));[$t,$ca,$mo]=snapshot($r);ok($v['cargo']===$esperado&&$t['estado']==='Liquidado'&&(int)$t['cargo_centimos']===$esperado&&count($ca)===1&&(int)$ca[0]['importe_centimos']===$esperado&&count($mo)===1,$p.' cargo '.$esperado);try{$s->liquidar(1,1,f($hora));throw new RuntimeException('Doble liquidacion permitida');}catch(Conflicto $e){ok(snapshot($r)===[$t,$ca,$mo],$p.' segunda liquidacion rechazada');}}
+resetear($r);$equivalente=$s->abrir(1,1,f('10 23:55:00'));$a=$s->liquidar(1,1,f('11 00:35:00'));$b=$s->liquidar(1,$equivalente,f('11 00:36:00'));ok($a['cargo']===200&&$b['cargo']===400&&(int)$r->buscar(1)['cargo_centimos']===200&&(int)$r->buscar($equivalente)['cargo_centimos']===400,'P03 dos tickets equivalentes: 200 y 400');
+resetear($r);$antes=snapshot($r);try{$s->liquidar(1,1,f('10 23:54:00'));throw new RuntimeException('P04 permitido');}catch(Conflicto $e){ok(snapshot($r)===$antes,'P04 fecha anterior sin cambios');}
+resetear($r);$s->liquidar(1,1,f('11 00:36:00'));$s->anular(3,1,'Prueba de compensacion',f('11 00:37:00'));$antes=snapshot($r);try{$s->anular(3,1,'Segunda anulacion',f('11 00:38:00'));throw new RuntimeException('P05 doble anulacion');}catch(Conflicto $e){ok(snapshot($r)===$antes,'P05 segunda anulacion sin cambios');}[$t,$ca,$mo]=$antes;ok($t['estado']==='Anulado'&&(int)$t['cargo_centimos']===400&&count($ca)===2&&array_map('intval',array_column($ca,'importe_centimos'))===[400,-400]&&count($mo)===2,'P05 original 400, ajuste -400, neto 0');$re=$s->resumen(4,1,'2026-12-11','2026-12-11');ok(count($re)===1&&(int)$re[0]['cargos']===400&&(int)$re[0]['compensaciones']===-400&&(int)$re[0]['neto']===0,'RF05 resumen');
+resetear($r);$antes=snapshot($r);try{$s->liquidar(2,1,f('11 00:06:00'));throw new RuntimeException('P06 permitido');}catch(Prohibido $e){ok(snapshot($r)===$antes,'P06 otro ambito sin cambios');}$s->liquidar(1,1,f('11 00:06:00'));ok((int)$r->buscar(1)['cargo_centimos']===200,'P06 mismo rol autorizado');
+resetear($r);$antes=snapshot($r);$db->exec("CREATE TRIGGER prueba_fallo_mov BEFORE INSERT ON movimiento FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fallo intencional P07'");try{try{$s->liquidar(1,1,f('11 00:06:00'));throw new RuntimeException('P07 no fallo');}catch(PDOException $e){ok(str_contains($e->getMessage(),'Fallo intencional P07')&&snapshot($r)===$antes,'P07 rollback de ticket, cargo e historial');}}finally{$db->exec('DROP TRIGGER prueba_fallo_mov');}$s->liquidar(1,1,f('11 00:06:00'));ok((int)$r->buscar(1)['cargo_centimos']===200,'P07 repeticion sin fallo');
+resetear($r);$r->guardarOperacion('INSERT INTO tarifa_version(local_id,vigente_desde,gracia_min,bloque_min,precio_centimos) VALUES(1,?,12,30,300)',['2026-12-11 01:00:00']);$nuevo=$s->abrir(1,1,f('11 01:00:00'));ok($s->liquidar(1,1,f('11 00:06:00'))['cargo']===200&&$s->liquidar(1,$nuevo,f('11 01:11:00'))['cargo']===0,'Variacion gracia 10 frente a 12');
+echo "Integracion terminada. Base de pruebas conservada para inspeccion.\n";

@@ -1,0 +1,4 @@
+<?php
+abstract class ReporteCaso { abstract public function render(array $filas): void; }
+final class ReporteVista extends ReporteCaso {public function render(array $filas): void {echo '<table><thead><tr><th>Local</th><th>Fecha</th><th>Cargos (¢)</th><th>Compensaciones (¢)</th><th>Neto (¢)</th></tr></thead><tbody>';foreach($filas as $f){echo '<tr>';foreach(['local','fecha','cargos','compensaciones','neto'] as $k)echo '<td>'.h($f[$k]).'</td>';echo '</tr>';}echo '</tbody></table>';}}
+final class ReporteCsv extends ReporteCaso {public function render(array $filas): void {header('Content-Type: text/csv; charset=UTF-8');header('Content-Disposition: attachment; filename="resumen.csv"');$s=fopen('php://output','w');fputcsv($s,['local','fecha','cargos','compensaciones','neto'],',','"','');foreach($filas as $f)fputcsv($s,[$f['local'],$f['fecha'],$f['cargos'],$f['compensaciones'],$f['neto']],',','"','');fclose($s);}}
